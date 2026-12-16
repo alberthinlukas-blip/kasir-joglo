@@ -158,6 +158,9 @@ if (isCustomerView) return <CustomerMenu />;
   const [discount, setDiscount] = useState("");
   const [orderType, setOrderType] = useState("Dine-in");
   const [orderNote, setOrderNote] = useState("");
+  const [qrOrders, setQrOrders] = useState([]);
+const [showQrModal, setShowQrModal] = useState(false);
+const [activeQrId, setActiveQrId] = useState(null);
 
   const [receipt, setReceipt] = useState(null);
   const [showCart, setShowCart] = useState(false);
@@ -210,7 +213,15 @@ if (isCustomerView) return <CustomerMenu />;
       setStock(data.length > 0 ? data : INIT_STOCK);
     });
 
-    return () => { unsubTxns(); unsubMenu(); unsubStock(); };
+    const unsubQr = onSnapshot(collection(db, "qr_orders"), (snapshot) => {
+  const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+  const pending = data
+    .filter(d => d.status === "pending")
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+  setQrOrders(pending);
+});
+
+    return () => { unsubTxns(); unsubMenu(); unsubStock(); unsubQr(); };
   }, []);
 
   useEffect(() => {
@@ -232,19 +243,24 @@ if (isCustomerView) return <CustomerMenu />;
 
   const doLogout = () => { if (window.confirm("Yakin ingin logout?")) setAuthUser(null); };
 
-  const addToCart = useCallback((item) => {
-    setCart((p) => {
-      const ex = p.find((c) => c.id === item.id);
-      return ex ? p.map((c) => (c.id === item.id ? { ...c, qty: c.qty + 1 } : c)) : [...p, { ...item, qty: 1 }];
-    });
-  }, []);
+ const addToCart = useCallback((item) => {
+  const key = item.cartKey || item.id;
+  setCart((p) => {
+    const ex = p.find((c) => (c.cartKey || c.id) === key);
+    return ex
+      ? p.map((c) => ((c.cartKey || c.id) === key ? { ...c, qty: c.qty + 1 } : c))
+      : [...p, { ...item, cartKey: key, qty: 1 }];
+  });
+}, []);
 
-  const decCart = useCallback((id) => {
-    setCart((p) => {
-      const ex = p.find((c) => c.id === id);
-      return ex?.qty === 1 ? p.filter((c) => c.id !== id) : p.map((c) => (c.id === id ? { ...c, qty: c.qty - 1 } : c));
-    });
-  }, []);
+const decCart = useCallback((key) => {
+  setCart((p) => {
+    const ex = p.find((c) => (c.cartKey || c.id) === key);
+    return ex?.qty === 1
+      ? p.filter((c) => (c.cartKey || c.id) !== key)
+      : p.map((c) => ((c.cartKey || c.id) === key ? { ...c, qty: c.qty - 1 } : c));
+  });
+}, []);
 
   // KALKULASI KASIR: SUBTOTAL, DISKON, PAJAK, TOTAL
   const cartSubtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
@@ -316,6 +332,37 @@ if (isCustomerView) return <CustomerMenu />;
     try {
       await addDoc(collection(db, "txns"), tx);
       await applyStockDiff(null, cart);
+      if (activeQrId) {
+  try {
+    await updateDoc(doc(db, "qr_orders", activeQrId), {
+      status: "paid",
+      paidAt: new Date().toISOString(),
+      invoiceNo: tx.no
+    });
+  } catch (err) {
+    console.error(err);
+  }
+  setActiveQrId(null);
+}
+
+const loadQrOrderToCart = (qr) => {
+  if (cart.length > 0 && !window.confirm("Keranjang kasir masih berisi item. Ganti dengan pesanan QR ini?")) return;
+  setCart((qr.items || []).map((it) => ({ ...it, cartKey: it.cartKey || it.id })));
+  setOrderType(qr.orderType || "Dine-in");
+  const labelNote = qr.orderType === "Dine-in"
+    ? `Meja ${qr.tableNo}${qr.note ? ` (${qr.note})` : ""}`
+    : `${qr.tableNo}${qr.note ? ` (${qr.note})` : ""}`;
+  setOrderNote(labelNote);
+  setActiveQrId(qr.id);
+  setShowQrModal(false);
+  setTab("kasir");
+  if (isMobile) setShowCart(true);
+};
+
+const rejectQrOrder = async (qr) => {
+  if (!window.confirm(`Batalkan pesanan ${qr.orderCode} (${qr.tableNo})?`)) return;
+  await updateDoc(doc(db, "qr_orders", qr.id), { status: "cancelled" });
+};
 
       setReceipt(tx);
       setCart([]);
@@ -747,6 +794,11 @@ if (isCustomerView) return <CustomerMenu />;
               Logout
             </button>
           </div>
+
+<button className="btn" onClick={() => setShowQrModal(true)}
+  style={{ background: qrOrders.length > 0 ? C.accent : "rgba(255,255,255,0.12)", color: "white", borderRadius: 99, padding: ".32rem .75rem", fontSize: ".75rem", fontWeight: 700, display: "flex", alignItems: "center", gap: ".35rem" }}>
+  🔔 Pesanan QR {qrOrders.length > 0 && <span style={{ background: C.red, color: "white", borderRadius: 99, padding: "1px 6px", fontSize: ".65rem" }}>{qrOrders.length}</span>}
+</button>
 
           {lowStock.length > 0 && (
             <button className="btn" onClick={() => setTab("stok")}
@@ -1632,4 +1684,50 @@ if (isCustomerView) return <CustomerMenu />;
 
     </div>
   );
+  {showQrModal && (
+  <div className="overlay no-print" onClick={(e) => e.target === e.currentTarget && setShowQrModal(false)}>
+    <div className="modal" style={{ maxWidth: 460, maxHeight: "85vh", display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
+        <span style={{ fontFamily: "'Playfair Display',serif", fontSize: "1.05rem", color: C.primary }}>🔔 Antrean Pesanan QR ({qrOrders.length})</span>
+        <button className="btn" onClick={() => setShowQrModal(false)} style={{ background: "#F0E0C0", color: C.primaryMid, borderRadius: 99, width: 28, height: 28, fontSize: "1rem" }}>×</button>
+      </div>
+      <div style={{ overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: ".65rem" }}>
+        {qrOrders.length === 0 ? (
+          <div style={{ textAlign: "center", color: C.textMuted, padding: "1.5rem", fontSize: ".85rem" }}>Belum ada pesanan masuk dari QR meja.</div>
+        ) : qrOrders.map((qr) => (
+          <div key={qr.id} style={{ background: C.surfaceAlt, borderRadius: 12, padding: ".85rem", border: `1.5px solid ${C.accent}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ".4rem" }}>
+              <span style={{ fontWeight: 700, fontSize: ".9rem", color: C.primary }}>
+                {qr.orderType === "Dine-in" ? `🍽️ Meja ${qr.tableNo}` : `🛍️ ${qr.tableNo}`} · {qr.orderCode}
+              </span>
+              <span style={{ fontSize: ".7rem", color: C.textLight }}>{fmtDate(qr.createdAt)}</span>
+            </div>
+            {qr.note && (
+              <div style={{ fontSize: ".75rem", color: C.red, fontWeight: 600, marginBottom: ".4rem" }}>Catatan: {qr.note}</div>
+            )}
+            <div style={{ fontSize: ".8rem", color: C.textMid, marginBottom: ".6rem" }}>
+              {(qr.items || []).map((it, i) => (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span>{it.name} ×{it.qty}</span>
+                  <span>{fmtRp(it.price * it.qty)}</span>
+                </div>
+              ))}
+              <div style={{ borderTop: `1px dashed ${C.border}`, marginTop: ".35rem", paddingTop: ".35rem", fontWeight: 700, display: "flex", justifyContent: "space-between", color: C.accent }}>
+                <span>Total</span><span>{fmtRp(qr.total)}</span>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: ".45rem" }}>
+              <button className="btn" onClick={() => rejectQrOrder(qr)} style={{ flex: 1, padding: ".5rem", background: C.redBg, color: C.red, borderRadius: 8, fontSize: ".78rem", fontWeight: 600 }}>
+                🗑️ Tolak
+              </button>
+              <button className="btn" onClick={() => loadQrOrderToCart(qr)} style={{ flex: 2, padding: ".5rem", background: C.green, color: "white", borderRadius: 8, fontSize: ".82rem", fontWeight: 700 }}>
+                ✅ Muat ke Kasir
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+)}
 }
