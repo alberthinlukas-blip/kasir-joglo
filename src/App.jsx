@@ -1441,7 +1441,7 @@ const decCart = useCallback((key) => {
             )}
             <p style={{ textAlign: "center", marginTop: "15px" }}>
               *Harga sudah termasuk Pajak (11%)<br />
-              <strong>Wi-Fi: Joglo Kresna | Pass: JogloSejuk01</strong><br />
+              <strong>Wi-Fi: Joglo Kresna | Pass: JogloKresna052026</strong><br />
               Terima Kasih!
             </p>
           </div>
