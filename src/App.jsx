@@ -333,35 +333,17 @@ const decCart = useCallback((key) => {
       await addDoc(collection(db, "txns"), tx);
       await applyStockDiff(null, cart);
       if (activeQrId) {
-  try {
-    await updateDoc(doc(db, "qr_orders", activeQrId), {
-      status: "paid",
-      paidAt: new Date().toISOString(),
-      invoiceNo: tx.no
-    });
-  } catch (err) {
-    console.error(err);
-  }
-  setActiveQrId(null);
-}
-
-const acceptAndPayQrOrder = (qr) => {
-  if (cart.length > 0 && !window.confirm("Keranjang kasir masih berisi item. Ganti dengan pesanan QR ini?")) return;
-  setCart((qr.items || []).map((it) => ({ ...it, cartKey: it.cartKey || it.id })));
-  setOrderType(qr.orderType || "Dine-in");
-  const labelNote = qr.orderType === "Dine-in"
-    ? `Meja ${qr.tableNo}${qr.note ? ` (${qr.note})` : ""}`
-    : `${qr.tableNo}${qr.note ? ` (${qr.note})` : ""}`;
-  setOrderNote(labelNote);
-  setActiveQrId(qr.id);
-  setTab("kasir");
-  setShowPay(true);
-};
-
-const rejectQrOrder = async (qr) => {
-  if (!window.confirm(`Batalkan pesanan ${qr.orderCode} (${qr.tableNo})?`)) return;
-  await updateDoc(doc(db, "qr_orders", qr.id), { status: "cancelled" });
-};
+        try {
+          await updateDoc(doc(db, "qr_orders", activeQrId), {
+            status: "paid",
+            paidAt: new Date().toISOString(),
+            invoiceNo: tx.no
+          });
+        } catch (err) {
+          console.error(err);
+        }
+        setActiveQrId(null);
+      }
 
       setReceipt(tx);
       setCart([]);
@@ -374,6 +356,31 @@ const rejectQrOrder = async (qr) => {
     } catch (e) {
       alert("Gagal memproses pembayaran. Pastikan internet aktif!");
       console.error(e);
+    }
+  };
+  const acceptAndPayQrOrder = (qr) => {
+    try {
+      if (cart.length > 0 && !window.confirm("Keranjang kasir masih berisi item. Ganti dengan pesanan QR ini?")) return;
+      setCart((qr.items || []).map((it) => ({ ...it, cartKey: it.cartKey || it.id })));
+      setOrderType(qr.orderType || "Dine-in");
+      const labelNote = qr.orderType === "Dine-in"
+        ? `Meja ${qr.tableNo}${qr.note ? ` (${qr.note})` : ""}`
+        : `${qr.tableNo}${qr.note ? ` (${qr.note})` : ""}`;
+      setOrderNote(labelNote);
+      setActiveQrId(qr.id);
+      setTab("kasir");
+      setShowPay(true);
+    } catch (err) {
+      alert("Gagal memuat pesanan QR: " + err.message);
+    }
+  };
+
+  const rejectQrOrder = async (qr) => {
+    if (!window.confirm(`Tolak pesanan dari ${qr.orderType === "Dine-in" ? `Meja ${qr.tableNo}` : qr.tableNo}?`)) return;
+    try {
+      await updateDoc(doc(db, "qr_orders", qr.id), { status: "cancelled" });
+    } catch (err) {
+      alert("Gagal menolak pesanan: " + err.message);
     }
   };
 
