@@ -345,7 +345,7 @@ const decCart = useCallback((key) => {
   setActiveQrId(null);
 }
 
-const loadQrOrderToCart = (qr) => {
+const acceptAndPayQrOrder = (qr) => {
   if (cart.length > 0 && !window.confirm("Keranjang kasir masih berisi item. Ganti dengan pesanan QR ini?")) return;
   setCart((qr.items || []).map((it) => ({ ...it, cartKey: it.cartKey || it.id })));
   setOrderType(qr.orderType || "Dine-in");
@@ -354,9 +354,8 @@ const loadQrOrderToCart = (qr) => {
     : `${qr.tableNo}${qr.note ? ` (${qr.note})` : ""}`;
   setOrderNote(labelNote);
   setActiveQrId(qr.id);
-  setShowQrModal(false);
   setTab("kasir");
-  if (isMobile) setShowCart(true);
+  setShowPay(true);
 };
 
 const rejectQrOrder = async (qr) => {
@@ -795,7 +794,7 @@ const rejectQrOrder = async (qr) => {
             </button>
           </div>
 
-<button className="btn" onClick={() => setShowQrModal(true)}
+<button className="btn" onClick={() => { setTab("kasir"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
   style={{ background: qrOrders.length > 0 ? C.accent : "rgba(255,255,255,0.12)", color: "white", borderRadius: 99, padding: ".32rem .75rem", fontSize: ".75rem", fontWeight: 700, display: "flex", alignItems: "center", gap: ".35rem" }}>
   🔔 Pesanan QR {qrOrders.length > 0 && <span style={{ background: C.red, color: "white", borderRadius: 99, padding: "1px 6px", fontSize: ".65rem" }}>{qrOrders.length}</span>}
 </button>
@@ -831,6 +830,46 @@ const rejectQrOrder = async (qr) => {
         {tab === "kasir" && (
           <div className="no-print" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 310px", gap: "1rem", alignItems: "start" }}>
             <div>
+              {/* KOTAK LIVE ORDER MASUK DARI QR PELANGGAN */}
+              {qrOrders.length > 0 && (
+                <div className="card" style={{ padding: "1rem", marginBottom: "1rem", background: C.surfaceAlt, border: `2px solid ${C.accent}` }}>
+                  <div style={{ fontFamily: "'Playfair Display',serif", fontSize: "1rem", fontWeight: 700, color: C.primary, textAlign: "center", marginBottom: ".75rem" }}>
+                    🔔 Ada {qrOrders.length} Pesanan Masuk dari Meja Pelanggan!
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: ".6rem" }}>
+                    {qrOrders.map((qr) => (
+                      <div key={qr.id} style={{ background: "white", borderRadius: 12, padding: ".85rem", border: `1px solid ${C.borderLight}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: ".75rem", flexWrap: "wrap" }}>
+                        <div style={{ flex: 1, minWidth: 180 }}>
+                          <div style={{ fontWeight: 700, fontSize: ".92rem", color: C.primary, marginBottom: ".25rem" }}>
+                            {qr.orderType === "Dine-in" ? `Meja ${qr.tableNo}` : `Takeaway: ${qr.tableNo}`}
+                            {qr.note && <span style={{ fontWeight: 400, color: C.textMid }}> — {qr.note}</span>}
+                          </div>
+                          <div style={{ fontSize: ".78rem", color: C.textLight, lineHeight: 1.4, marginBottom: ".35rem" }}>
+                            {(qr.items || []).map((it) => `${it.name} (x${it.qty})`).join(", ")}
+                          </div>
+                          <div style={{ fontWeight: 700, fontSize: ".88rem", color: C.accent }}>
+                            Total: {fmtRp(qr.total)}
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", gap: ".45rem", flexShrink: 0 }}>
+                          <button className="btn" onClick={() => acceptAndPayQrOrder(qr)}
+                            style={{ background: C.green, color: "white", borderRadius: 10, padding: ".65rem .85rem", fontSize: ".78rem", fontWeight: 700, display: "flex", flexDirection: "column", alignItems: "center", gap: ".2rem", minWidth: 78, lineHeight: 1.2 }}>
+                            <span>✅</span>
+                            <span>Terima &<br />Bayar</span>
+                          </button>
+                          <button className="btn" onClick={() => rejectQrOrder(qr)}
+                            style={{ background: C.redBg, color: C.red, borderRadius: 10, padding: ".65rem .8rem", fontSize: ".78rem", fontWeight: 700, display: "flex", flexDirection: "column", alignItems: "center", gap: ".2rem", minWidth: 64, lineHeight: 1.2 }}>
+                            <span>✕</span>
+                            <span>Tolak</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap", marginBottom: ".75rem" }}>
                 <input className="inp" placeholder="🔍 Cari menu…" value={search} onChange={(e) => setSearch(e.target.value)}
                   style={{ flex: 1, minWidth: 140, maxWidth: 240 }} />
