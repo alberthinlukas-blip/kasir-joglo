@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { collection, addDoc, setDoc, onSnapshot, doc, updateDoc, deleteDoc, writeBatch } from "firebase/firestore";
 import { db } from "./firebase";
+import CustomerMenu from "./CustomerMenu";
 
 const fmt = (n) => new Intl.NumberFormat("id-ID").format(Math.round(n));
 const fmtRp = (n) => `Rp ${fmt(n)}`;
@@ -135,6 +136,11 @@ const styles = `
 `;
 
 export default function RestaurantJoglo() {
+  const isCustomerView = typeof window !== "undefined" && (
+  window.location.search.includes("menu=1") || window.location.pathname === "/menu"
+);
+if (isCustomerView) return <CustomerMenu />;
+
   const [authUser, setAuthUser] = useState(null);
   const [loginForm, setLoginForm] = useState({ username: "", password: "" });
 
