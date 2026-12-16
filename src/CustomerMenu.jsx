@@ -117,12 +117,29 @@ export default function CustomerMenu() {
       return;
     }
     const unsubOrder = onSnapshot(doc(db, "qr_orders", activeOrderId), (snap) => {
-      if (snap.exists()) {
-        setLiveOrder({ id: snap.id, ...snap.data() });
-      } else {
+      if (!snap.exists()) {
         localStorage.removeItem("jg_qr_order_id");
         setActiveOrderId("");
         setLiveOrder(null);
+        return;
+      }
+
+      const data = snap.data();
+      const refTime = new Date(data.paidAt || data.createdAt || 0).getTime();
+      const ageMinutes = (Date.now() - refTime) / 60000;
+      const isDifferentDay = new Date(refTime).toDateString() !== new Date().toDateString();
+
+      const isExpired =
+        isDifferentDay ||
+        ((data.status === "paid" || data.status === "cancelled") && ageMinutes > 20) ||
+        (data.status === "pending" && ageMinutes > 120);
+
+      if (isExpired) {
+        localStorage.removeItem("jg_qr_order_id");
+        setActiveOrderId("");
+        setLiveOrder(null);
+      } else {
+        setLiveOrder({ id: snap.id, ...data });
       }
     });
     return () => unsubOrder();
@@ -139,6 +156,9 @@ export default function CustomerMenu() {
   };
 
   const addToCart = (item, variant = "") => {
+    if (liveOrder && (liveOrder.status === "paid" || liveOrder.status === "cancelled")) {
+      startNewOrder();
+    }
     const cartKey = variant ? `${item.id}__${variant}` : item.id;
     const displayName = variant ? `${item.name} (${variant})` : item.name;
     setCart((prev) => {
@@ -285,7 +305,7 @@ export default function CustomerMenu() {
               onClick={startNewOrder}
               style={{ width: "100%", padding: ".5rem", borderRadius: 9, border: `1px solid ${C.border}`, background: "white", color: C.primaryMid, fontWeight: 700, fontSize: ".78rem", fontFamily: "inherit", cursor: "pointer" }}
             >
-              + Buat Pesanan Tambahan
+              {liveOrder.status === "pending" ? "+ Buat Pesanan Tambahan" : "✓ Tutup Notifikasi"}
             </button>
           </div>
         </div>
