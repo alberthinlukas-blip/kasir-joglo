@@ -131,7 +131,7 @@ export default function CustomerMenu() {
 
       const isExpired =
         isDifferentDay ||
-        ((data.status === "paid" || data.status === "cancelled") && ageMinutes > 20) ||
+        ((data.status === "paid" || data.status === "cancelled") && ageMinutes > 1) ||
         (data.status === "pending" && ageMinutes > 120);
 
       if (isExpired) {
